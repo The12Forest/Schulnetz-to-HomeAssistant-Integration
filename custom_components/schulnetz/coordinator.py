@@ -79,6 +79,16 @@ class SchulnetzCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return f"{base_url(self.host, self.port)}{path}"
 
     async def _async_update_data(self) -> dict[str, Any]:
+        """Fetch new data, keeping the last good data if that fails."""
+        try:
+            return await self._async_fetch_data()
+        except UpdateFailed as err:
+            if self.data is None:
+                raise
+            _LOGGER.warning("Update failed, keeping last known data: %s", err)
+            return self.data
+
+    async def _async_fetch_data(self) -> dict[str, Any]:
         try:
             async with self.session.post(
                 self._url("/api/scrape"), timeout=180
