@@ -20,6 +20,10 @@ const cleanVal = (val) => {
   return s;
 };
 
+// An average marked with a star counts as unknown.
+const cleanAverage = (val) =>
+  String(val ?? "").includes("*") ? "---" : cleanVal(val);
+
 const ignoredLabels = [
   "kurs",
   "prüfungsgruppe",
@@ -70,7 +74,7 @@ function parseRows(rawRows) {
 
     if (col0.toLowerCase().includes("durchschnitt")) {
       if (currentSubject) {
-        currentSubject.average = cleanVal(row[1]);
+        currentSubject.average = cleanAverage(row[1]);
       }
       continue;
     }
@@ -111,7 +115,7 @@ function parseRows(rawRows) {
     if (col0 && !isIgnored && !isDate) {
       currentSubject = {
         subject: col0,
-        average: cleanVal(row[1]),
+        average: cleanAverage(row[1]),
         exams: [],
       };
       structuredData.push(currentSubject);
@@ -176,7 +180,19 @@ async function scrape(credentials) {
       // Not shown — session was already remembered.
     }
 
-    await page.getByRole("link", { name: "Noten" }).click();
+    // Only accept the grades page if it was delivered with HTTP 200. Anything
+    // else throws, so the last good state is kept.
+    const notenLink = page.getByRole("link", { name: "Noten" });
+    await notenLink.waitFor({ state: "visible" });
+    const [response] = await Promise.all([
+      page.waitForNavigation(),
+      notenLink.click(),
+    ]);
+    if (!response || response.status() !== 200) {
+      throw new Error(
+        `Grades page not loaded: HTTP ${response ? response.status() : "no response"}`,
+      );
+    }
 
     const tableSelector =
       "table.mdl-data-table.mdl-js-data-table.mdl-table--listtable";
